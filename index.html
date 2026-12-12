@@ -1089,23 +1089,30 @@
             }
 
             // Actualizar Banner Superior
+            
+            // Actualizar Banner Superior
             const banner = document.getElementById('emergency-banner');
             const bannerTitle = document.getElementById('banner-title');
             const bannerDesc = document.getElementById('banner-desc');
 
+            // Reiniciar la animación para que se reproduzca en cada selección
+            banner.classList.remove('banner-enter');
+            void banner.offsetWidth;
+
             if (scenario === 'normal') {
-                banner.classList.add('hidden');
+               banner.classList.add('hidden');
             } else if (scenario === 'yellow') {
-                banner.classList.remove('hidden', 'bg-red-600');
-                banner.classList.add('bg-amber-500');
+               banner.classList.remove('hidden', 'bg-red-600');
+                banner.classList.add('bg-amber-500', 'banner-enter');
                 bannerTitle.textContent = "ALERTA AMARILLA (PREVENTIVA) • LLUVIAS EN CUENCA ALTA";
                 bannerDesc.textContent = "Incremento moderado del Río Chigorodó. Manténgase informado y prepare su kit familiar.";
             } else if (scenario === 'red') {
                 banner.classList.remove('hidden', 'bg-amber-500');
-                banner.classList.add('bg-red-600');
+                banner.classList.add('bg-red-600', 'banner-enter');
                 bannerTitle.textContent = "¡ALERTA ROJA EN CHIGORODÓ! CRECIENTE SÚBITA DETECTADA";
                 bannerDesc.textContent = "Desbordamiento inminente en Río Chigorodó y Vereda Barranquillita. Evacúe hacia puntos altos.";
             }
+
 
             renderDashboard();
             updateMapMarkers();
