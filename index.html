@@ -922,7 +922,7 @@
         }
 
         // NAVEGACIÓN ENTRE VISTAS
-        function showView(viewId) {
+        function showView(viewId, shouldScroll = false) {
             const validViews = [
             'dashboard',
             'mapa-riesgo',
@@ -952,16 +952,24 @@
                 }, 150);
             }
 
-             window.scrollTo({ top: 0, behavior: 'smooth' });
+            if (shouldScroll) {
+                document.getElementById(viewId).scrollIntoView({
+                    behavior: 'smooth',
+                        block: 'start'
+                });
+            }
+
         }
 
         // Detectar cambios de sección desde los enlaces del menú
-        function handleViewNavigation() {
+        function handleViewNavigation(shouldScroll = false) {
             const viewId = window.location.hash.replace('#', '') || 'dashboard';
-            showView(viewId);
+            showView(viewId, shouldScroll);
         }
 
-        window.addEventListener('hashchange', handleViewNavigation);
+        window.addEventListener('hashchange', () => {
+            handleViewNavigation(true);
+        });
 
         // Sonido sintetizado con Tone.js (sin archivos externos)
         function playAlertTone(type) {
