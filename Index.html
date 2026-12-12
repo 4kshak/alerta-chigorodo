@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAT Chigorodó | Sistema de Alerta Temprana de Inundaciones</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Leaflet CSS & JS para el Mapa Interactivo -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- Tone.js para alerta sonora sintetizada (sin enlaces externos) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Estilos personalizados para el mapa y animaciones */
+        #map {
+            height: 520px;
+            width: 100%;
+            z-index: 10;
+            border-radius: 1rem;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.85); opacity: 0.9; }
+            70% { transform: scale(1.4); opacity: 0; }
+            100% { transform: scale(1.4); opacity: 0; }
+        }
+        .animate-pulse-ring {
+            animation: pulse-ring 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+        /* Estilo limpio para los popups de Leaflet */
+        .leaflet-popup-content-wrapper {
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            font-family: 'Inter', sans-serif;
+        }
+        .leaflet-popup-content {
+            margin: 14px 16px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-sky-200 selection:text-sky-900">
+
+    <!-- Banner Superior de Emergencia Dinámico (Oculto en estado normal) -->
+    <div id="emergency-banner" class="hidden bg-red-600 text-white px-4 py-3 shadow-lg sticky top-0 z-50 transition-all duration-300">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-white text-red-600 animate-bounce shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </span>
+                <div>
+                    <p id="banner-title" class="font-bold text-sm sm:text-base uppercase tracking-wide">¡ALERTA ROJA EN CHIGORODÓ! CRECIENTE SÚBITA DETECTADA</p>
+                    <p id="banner-desc" class="text-xs sm:text-sm text-red-100">Desbordamiento inminente en Río Chigorodó y Vereda Barranquillita. Evacúe hacia puntos altos.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <a href="#mapa-riesgo" class="bg-white text-red-700 hover:bg-red-50 font-semibold text-xs sm:text-sm px-3.5 py-2 rounded-lg shadow transition">
+                    <i class="fa-solid fa-route mr-1"></i> Ver Rutas Seguras
+                </a>
+                <button onclick="dismissBanner()" class="text-red-200 hover:text-white p-2 rounded-lg" title="Minimizar aviso">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Barra de Navegación Principal -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <!-- Logo e Identidad -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-600 to-blue-800 flex items-center justify-center text-white shadow-md">
+                        <i class="fa-solid fa-water text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-extrabold text-lg tracking-tight text-slate-900">SAT Chigorodó</span>
+                            <span class="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">Ciudad Inteligente</span>
+                        </div>
+                        <p class="text-xs text-slate-500">Alerta Temprana Hidrometeorológica • Urabá</p>
+                    </div>
+                </div>
+
+                <!-- Navegación Desktop -->
+                <nav class="hidden md:flex items-center gap-1 lg:gap-2">
+                    <a href="#dashboard" class="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-sky-700 hover:bg-sky-50 transition">
+                        <i class="fa-solid fa-gauge-high mr-1.5 text-sky-600"></i>Monitorización
+                    </a>
+                    <a href="#mapa-riesgo" class="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-sky-700 hover:bg-sky-50 transition">
+                        <i class="fa-solid fa-map-location-dot mr-1.5 text-sky-600"></i>Mapa y Refugios
+                    </a>
+                    <a href="#educacion" class="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-sky-700 hover:bg-sky-50 transition">
+                        <i class="fa-solid fa-book-medical mr-1.5 text-sky-600"></i>Guía y Trivia
+                    </a>
+                    <a href="#reporte-ciudadano" class="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-sky-700 hover:bg-sky-50 transition">
+                        <i class="fa-solid fa-bullhorn mr-1.5 text-sky-600"></i>Reporte Ciudadano
+                    </a>
+                </nav>
+
+                <!-- Botón Teléfonos de Emergencia + Menú Móvil -->
+                <div class="flex items-center gap-2">
+                    <button onclick="openEmergencyContactsModal()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl shadow-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-phone-volume text-rose-400"></i>
+                        <span class="hidden sm:inline">Líneas de Emergencia</span>
+                        <span class="sm:hidden">SOS</span>
+                    </button>
+                    <button id="mobile-menu-btn" onclick="toggleMobileMenu()" class="md:hidden p-2.5 rounded-xl text-slate-600 hover:bg-slate-100">
+                        <i class="fa-solid fa-bars text-lg"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Menú Móvil Desplegable -->
+        <div id="mobile-menu" class="hidden md:hidden bg-white border-t border-slate-100 px-4 pt-2 pb-4 space-y-1 shadow-lg">
+            <a href="#dashboard" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-sky-50">
+                <i class="fa-solid fa-gauge-high mr-2 text-sky-600 w-5"></i>Panel de Monitorización
+            </a>
+            <a href="#mapa-riesgo" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-sky-50">
+                <i class="fa-solid fa-map-location-dot mr-2 text-sky-600 w-5"></i>Mapa de Riesgo y Refugios
+            </a>
+            <a href="#educacion" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-sky-50">
+                <i class="fa-solid fa-book-medical mr-2 text-sky-600 w-5"></i>Guía Educativa y Trivia
+            </a>
+            <a href="#reporte-ciudadano" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-sky-50">
+                <i class="fa-solid fa-bullhorn mr-2 text-sky-600 w-5"></i>Reporte Ciudadano
+            </a>
+        </div>
+    </header>
+
+    <!-- Sección Hero + Simulador Interactivo de Escenarios -->
+    <section class="bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white pt-10 pb-14 px-4 sm:px-6 lg:px-8">
+        <div class="max-w-7xl mx-auto">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <!-- Columna Izquierda: Información del Proyecto -->
+                <div class="lg:col-span-7 space-y-5">
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-semibold">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                        Red de Sensores IoT Activa • Chigorodó, Antioquia
+                    </div>
+                    <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight">
+                        Protegiendo a Chigorodó y sus veredas ante <span class="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-cyan-300">crecientes súbitas</span>.
+                    </h1>
+                    <p class="text-slate-300 text-base sm:text-lg max-w-2xl leading-relaxed">
+                        Plataforma inteligente de monitoreo hidrológico en tiempo real sobre el <strong>Río Chigorodó</strong> y quebradas aledañas (Barranquillita, El Tigre, Guapá, Malagón y Juradó) para anticipar emergencias y salvar vidas.
+                    </p>
+                    
+                    <!-- Indicador de Hora y Sincronización -->
+                    <div class="flex flex-wrap items-center gap-4 pt-2 text-xs sm:text-sm text-slate-400">
+                        <div class="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
+                            <i class="fa-regular fa-clock text-sky-400"></i>
+                            <span>Última telemetría: <strong id="live-clock" class="text-slate-200">--:--:--</strong></span>
+                        </div>
+                        <div class="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
+                            <i class="fa-solid fa-satellite-dish text-emerald-400"></i>
+                            <span>5 Estaciones IoT en línea</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha: SIMULADOR DE ESCENARIOS (Ideal para demostración en clase) -->
+                <div class="lg:col-span-5">
+                    <div class="bg-slate-800/90 backdrop-blur border border-slate-700 rounded-2xl p-6 shadow-2xl">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-sliders"></i> Simulador de Prueba en Vivo
+                            </span>
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+                                <input type="checkbox" id="sound-toggle" checked class="rounded text-sky-500 focus:ring-sky-500 bg-slate-700 border-slate-600">
+                                <span>Sonido alerta</span>
+                            </label>
+                        </div>
+                        <h2 class="text-lg font-bold text-white mb-1">Simular Condición Climática</h2>
+                        <p class="text-xs text-slate-400 mb-4">Selecciona un escenario para observar cómo reaccionan los sensores, el mapa y las alertas tempranas en Chigorodó:</p>
+                        
+                        <div class="space-y-2.5">
+                            <button onclick="setScenario('normal')" id="btn-scenario-normal" class="w-full flex items-center justify-between p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-500/15 text-left transition hover:bg-emerald-500/25">
+                                <div class="flex items-center gap-3">
+                                    <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
+                                    <div>
+                                        <div class="font-bold text-sm text-white">1. Estado Normal (Verde)</div>
+                                        <div class="text-xs text-slate-300">Caudal estable, clima seco o llovizna leve.</div>
+                                    </div>
+                                </div>
+                                <i class="fa-solid fa-circle-check text-emerald-400"></i>
+                            </button>
+
+                            <button onclick="setScenario('yellow')" id="btn-scenario-yellow" class="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-600 bg-slate-700/40 text-left transition hover:bg-amber-500/15 hover:border-amber-400">
+                                <div class="flex items-center gap-3">
+                                    <span class="w-3.5 h-3.5 rounded-full bg-amber-400"></span>
+                                    <div>
+                                        <div class="font-bold text-sm text-white">2. Lluvias Moderadas (Alerta Amarilla)</div>
+                                        <div class="text-xs text-slate-300">Aumento de nivel en cuenca alta. Vigilancia activa.</div>
+                                    </div>
+                                </div>
+                                <i class="fa-solid fa-cloud-rain text-amber-400"></i>
+                            </button>
+
+                            <button onclick="setScenario('red')" id="btn-scenario-red" class="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-600 bg-slate-700/40 text-left transition hover:bg-red-500/15 hover:border-red-500">
+                                <div class="flex items-center gap-3">
+                                    <span class="w-3.5 h-3.5 rounded-full bg-red-500"></span>
+                                    <div>
+                                        <div class="font-bold text-sm text-white">3. Creciente Súbita (Alerta Roja)</div>
+                                        <div class="text-xs text-slate-300">Desbordamiento en Barranquillita y casco urbano.</div>
+                                    </div>
+                                </div>
+                                <i class="fa-solid fa-house-flood-water text-red-400"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-16">
+
+        <!-- ===================================================================== -->
+        <!-- SECCIÓN 1: PANEL DE CONTROL Y MONITORIZACIÓN EN TIEMPO REAL           -->
+        <!-- ===================================================================== -->
+        <section id="dashboard" class="scroll-mt-24 space-y-6">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Telemetría Hidrológica</span>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Panel de Control y Monitorización</h2>
+                    <p class="text-sm text-slate-600 mt-1">Lecturas en tiempo real de las estaciones ubicadas en puntos estratégicos de Chigorodó.</p>
+                </div>
+
+                <!-- Estado General del Municipio -->
+                <div id="municipal-status-card" class="flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 shadow-sm transition-colors duration-300">
+                    <div id="municipal-status-icon" class="w-11 h-11 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-xl shadow-sm">
+                        <i class="fa-solid fa-shield-check"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Estado General del Municipio</div>
+                        <div id="municipal-status-title" class="text-lg font-extrabold text-emerald-800">NIVEL VERDE • NORMALIDAD</div>
+                        <div id="municipal-status-sub" class="text-xs text-emerald-700">Sin riesgo de desbordamiento en las próximas horas.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resumen Estadístico Rápido (KPIs) -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 mb-2">
+                        <span class="text-xs font-semibold uppercase">Nivel Máximo Río</span>
+                        <i class="fa-solid fa-ruler-vertical text-sky-500"></i>
+                    </div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="kpi-max-level" class="text-2xl sm:text-3xl font-extrabold text-slate-900">1.45 m</span>
+                        <span id="kpi-level-trend" class="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">Estable</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1">Cota de desbordamiento: 3.80 m</p>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 mb-2">
+                        <span class="text-xs font-semibold uppercase">Precipitación Promedio</span>
+                        <i class="fa-solid fa-cloud-showers-heavy text-indigo-500"></i>
+                    </div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="kpi-rain" class="text-2xl sm:text-3xl font-extrabold text-slate-900">4.2 mm/h</span>
+                        <span id="kpi-rain-label" class="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">Baja</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1">Acumulado últimas 3h en cuenca alta</p>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 mb-2">
+                        <span class="text-xs font-semibold uppercase">Caudal Estimado</span>
+                        <i class="fa-solid fa-water text-cyan-600"></i>
+                    </div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="kpi-flow" class="text-2xl sm:text-3xl font-extrabold text-slate-900">28.5 m³/s</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1">Estación Puente Principal Urbano</p>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 mb-2">
+                        <span class="text-xs font-semibold uppercase">Zonas en Vigilancia</span>
+                        <i class="fa-solid fa-location-crosshairs text-amber-500"></i>
+                    </div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="kpi-zones" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0 / 5</span>
+                        <span class="text-xs text-slate-500">sectores</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1">Casco urbano y veredas aledañas</p>
+                </div>
+            </div>
+
+            <!-- Tarjetas Detalladas de las 5 Estaciones Hidrometeorológicas -->
+            <div id="stations-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                <!-- Se renderizan dinámicamente con JavaScript -->
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- SECCIÓN 2: MAPA INTERACTIVO DE RIESGO Y PUNTOS SEGUROS                -->
+        <!-- ===================================================================== -->
+        <section id="mapa-riesgo" class="scroll-mt-24 space-y-6">
+            <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Geolocalización y Evacuación</span>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Mapa Interactivo de Riesgo y Puntos Seguros</h2>
+                    <p class="text-sm text-slate-600 mt-1">Explora los sensores activos, las zonas propensas a inundación y los albergues temporales en Chigorodó.</p>
+                </div>
+
+                <!-- Controles de Capas del Mapa -->
+                <div class="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm">
+                    <button onclick="toggleLayer('sensors')" id="filter-sensors" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200 transition">
+                        <i class="fa-solid fa-tower-broadcast"></i> Sensores (5)
+                    </button>
+                    <button onclick="toggleLayer('riskZones')" id="filter-riskZones" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200 transition">
+                        <i class="fa-solid fa-triangle-exclamation"></i> Zonas de Riesgo (4)
+                    </button>
+                    <button onclick="toggleLayer('shelters')" id="filter-shelters" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 transition">
+                        <i class="fa-solid fa-house-medical"></i> Puntos Seguros (4)
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Contenedor del Mapa Leaflet -->
+                <div class="lg:col-span-8 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm relative">
+                    <div id="map"></div>
+                    <!-- Leyenda flotante inferior -->
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-slate-600">
+                        <div class="flex flex-wrap items-center gap-4">
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-sky-600 inline-block"></span> Sensor Hidrológico</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-500/50 border border-rose-600 inline-block"></span> Zona Inundable</span>
+                            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-600 inline-block"></span> Albergue / Punto Seguro</span>
+                        </div>
+                        <button onclick="resetMapView()" class="text-sky-600 hover:text-sky-800 font-semibold">
+                            <i class="fa-solid fa-compress mr-1"></i>Centrar en Chigorodó
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Panel Lateral: Lista de Puntos Seguros y Acceso Rápido -->
+                <div class="lg:col-span-4 space-y-4">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm h-full flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-slate-900 text-base flex items-center gap-2 mb-1">
+                                <i class="fa-solid fa-person-shelter text-emerald-600"></i>
+                                Albergues y Puntos de Encuentro
+                            </h3>
+                            <p class="text-xs text-slate-500 mb-4">Haz clic en un punto seguro para ubicarlo en el mapa y ver su ruta:</p>
+                            
+                            <div id="shelters-list" class="space-y-3">
+                                <!-- Renderizado dinámico -->
+                            </div>
+                        </div>
+
+                        <div class="mt-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                            <p class="font-bold mb-1"><i class="fa-solid fa-circle-info mr-1"></i> Recomendación de Ruta:</p>
+                            <p>Si vives cerca a la ribera del Río Chigorodó (Barrio El Bosque, Brisas del Río o Vereda Barranquillita), evita cruzar puentes bajos durante lluvias intensas.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- SECCIÓN 3: GUÍA EDUCATIVA Y SIMULADOR INTERACTIVO (TRIVIA)            -->
+        <!-- ===================================================================== -->
+        <section id="educacion" class="scroll-mt-24 space-y-6">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Cultura de Prevención Ciudadana</span>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">¿Qué hacer en caso de emergencia?</h2>
+                <p class="text-sm text-slate-600 mt-1">Aprende los protocolos de autoprotección y pon a prueba tus conocimientos con nuestro simulador de decisiones.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Columna Izquierda: Guía Interactiva por Fases (Antes, Durante, Después) -->
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <!-- Pestañas de Navegación -->
+                    <div class="grid grid-cols-3 border-b border-slate-200 bg-slate-50">
+                        <button onclick="switchGuideTab('antes')" id="tab-antes" class="py-3.5 px-4 text-xs sm:text-sm font-bold text-sky-700 bg-white border-b-2 border-sky-600 flex items-center justify-center gap-2 transition">
+                            <i class="fa-solid fa-kit-medical"></i> 1. Antes (Prevención)
+                        </button>
+                        <button onclick="switchGuideTab('durante')" id="tab-durante" class="py-3.5 px-4 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-2 transition">
+                            <i class="fa-solid fa-person-running"></i> 2. Durante la Creciente
+                        </button>
+                        <button onclick="switchGuideTab('despues')" id="tab-despues" class="py-3.5 px-4 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-2 transition">
+                            <i class="fa-solid fa-house-circle-check"></i> 3. Después (Retorno)
+                        </button>
+                    </div>
+
+                    <!-- Contenido de Pestaña: ANTES -->
+                    <div id="content-antes" class="p-6 space-y-5">
+                        <div class="flex items-start gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-suitcase-medical text-lg"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-lg">Prepara tu Mochila de Emergencia Familiar</h3>
+                                <p class="text-xs sm:text-sm text-slate-600">Marca los elementos que ya tienes listos en tu hogar en Chigorodó:</p>
+                            </div>
+                        </div>
+
+                        <!-- Checklist Interactivo -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" id="kit-checklist">
+                            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+                                <input type="checkbox" onchange="updateKitProgress()" class="kit-item w-4 h-4 text-sky-600 rounded focus:ring-sky-500">
+                                <span class="text-sm text-slate-700">Documentos en bolsa hermética</span>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+                                <input type="checkbox" onchange="updateKitProgress()" class="kit-item w-4 h-4 text-sky-600 rounded focus:ring-sky-500">
+                                <span class="text-sm text-slate-700">Linterna y pilas de repuesto</span>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+                                <input type="checkbox" onchange="updateKitProgress()" class="kit-item w-4 h-4 text-sky-600 rounded focus:ring-sky-500">
+                                <span class="text-sm text-slate-700">Agua potable (2L por persona)</span>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+                                <input type="checkbox" onchange="updateKitProgress()" class="kit-item w-4 h-4 text-sky-600 rounded focus:ring-sky-500">
+                                <span class="text-sm text-slate-700">Botiquín y medicamentos clave</span>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+                                <input type="checkbox" onchange="updateKitProgress()" class="kit-item w-4 h-4 text-sky-600 rounded focus:ring-sky-500">
+                                <span class="text-sm text-slate-700">Silbato y radio portátil</span>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+                                <input type="checkbox" onchange="updateKitProgress()" class="kit-item w-4 h-4 text-sky-600 rounded focus:ring-sky-500">
+                                <span class="text-sm text-slate-700">Alimentos no perecederos</span>
+                            </label>
+                        </div>
+
+                        <!-- Barra de progreso del Kit -->
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                            <div class="flex justify-between text-xs font-semibold mb-1.5">
+                                <span class="text-slate-600">Nivel de preparación de tu hogar:</span>
+                                <span id="kit-progress-text" class="text-sky-700">0% Completado</span>
+                            </div>
+                            <div class="w-full bg-slate-200 rounded-full h-2.5">
+                                <div id="kit-progress-bar" class="bg-sky-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Contenido de Pestaña: DURANTE -->
+                    <div id="content-durante" class="hidden p-6 space-y-4">
+                        <h3 class="font-bold text-slate-900 text-lg">Protocolo de Actuación Inmediata</h3>
+                        <div class="space-y-3">
+                            <div class="flex items-start gap-3 p-3.5 rounded-xl bg-rose-50 border border-rose-200">
+                                <i class="fa-solid fa-bolt text-rose-600 mt-1"></i>
+                                <div>
+                                    <h4 class="font-bold text-sm text-rose-900">Desconecta los servicios públicos</h4>
+                                    <p class="text-xs text-rose-800">Baja los tacos de la luz y cierra la llave de paso del gas y del agua antes de salir de casa.</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200">
+                                <i class="fa-solid fa-ban text-amber-600 mt-1"></i>
+                                <div>
+                                    <h4 class="font-bold text-sm text-amber-900">Nunca cruces corrientes de agua</h4>
+                                    <p class="text-xs text-amber-800">Un nivel de agua de apenas 30 cm en movimiento puede derribar a una persona o arrastrar una motocicleta o vehículo.</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                                <i class="fa-solid fa-arrow-up-right-dots text-emerald-600 mt-1"></i>
+                                <div>
+                                    <h4 class="font-bold text-sm text-emerald-900">Dirígete a las zonas altas designadas</h4>
+                                    <p class="text-xs text-emerald-800">Acude al Coliseo Municipal, Parque Principal o I.E. Gonzalo Mejía Echeverry siguiendo las rutas del mapa.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Contenido de Pestaña: DESPUÉS -->
+                    <div id="content-despues" class="hidden p-6 space-y-4">
+                        <h3 class="font-bold text-slate-900 text-lg">Retorno Seguro y Recuperación</h3>
+                        <ul class="space-y-3 text-sm text-slate-700">
+                            <li class="flex items-start gap-3">
+                                <span class="w-6 h-6 rounded-full bg-sky-100 text-sky-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+                                <span><strong>Espera la autorización oficial:</strong> No regreses a tu vivienda hasta que Gestión del Riesgo de Chigorodó confirme que pasó el peligro.</span>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <span class="w-6 h-6 rounded-full bg-sky-100 text-sky-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+                                <span><strong>Revisa la estructura y redes eléctricas:</strong> Verifica que no haya grietas en muros ni cables caídos antes de encender la electricidad.</span>
+                            </li>
+                            <li class="flex items-start gap-3">
+                                <span class="w-6 h-6 rounded-full bg-sky-100 text-sky-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+                                <span><strong>Precaución con agua y alimentos:</strong> Hierve el agua potable y desecha alimentos que hayan tenido contacto con aguas de inundación.</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha: MINI-JUEGO / TRIVIA INTERACTIVA -->
+                <div class="lg:col-span-5">
+                    <div class="bg-gradient-to-br from-sky-900 to-slate-900 text-white rounded-2xl p-6 shadow-lg border border-sky-800/60 h-full flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 text-xs font-bold uppercase tracking-wider">
+                                    <i class="fa-solid fa-gamepad mr-1"></i> Reto Interactivo
+                                </span>
+                                <span id="quiz-progress-badge" class="text-xs font-semibold text-slate-300">Pregunta 1 de 4</span>
+                            </div>
+                            <h3 class="text-xl font-extrabold mb-1">¿Sabes actuar ante una creciente?</h3>
+                            <p class="text-xs text-slate-300 mb-5">Toma la decisión correcta en situaciones reales de Chigorodó.</p>
+
+                            <!-- Contenedor de la Pregunta -->
+                            <div id="quiz-container" class="space-y-4">
+                                <div class="p-4 rounded-xl bg-white/10 border border-white/10">
+                                    <p id="quiz-question" class="font-semibold text-sm sm:text-base leading-snug">Cargando pregunta...</p>
+                                </div>
+                                <div id="quiz-options" class="space-y-2.5">
+                                    <!-- Opciones generadas dinámicamente -->
+                                </div>
+                                <div id="quiz-feedback" class="hidden p-3.5 rounded-xl text-xs leading-relaxed"></div>
+                            </div>
+
+                            <!-- Pantalla de Resultado Final -->
+                            <div id="quiz-result" class="hidden text-center py-6 space-y-4">
+                                <div class="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-400 text-emerald-300 flex items-center justify-center text-3xl mx-auto">
+                                    <i class="fa-solid fa-award"></i>
+                                </div>
+                                <div>
+                                    <h4 class="text-xl font-extrabold">¡Entrenamiento Completado!</h4>
+                                    <p id="quiz-score-text" class="text-sm text-sky-300 font-semibold mt-1">Obtuviste 4 de 4 respuestas correctas</p>
+                                </div>
+                                <p id="quiz-final-msg" class="text-xs text-slate-300">¡Excelente! Estás preparado para proteger a tu familia y ayudar a tu comunidad en Chigorodó.</p>
+                                <button onclick="restartQuiz()" class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl transition">
+                                    <i class="fa-solid fa-rotate-right mr-1.5"></i> Volver a intentar
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="pt-4 mt-4 border-t border-white/10 flex justify-between items-center">
+                            <span class="text-xs text-slate-400">Puntaje: <strong id="quiz-score" class="text-white">0</strong> pts</span>
+                            <button id="quiz-next-btn" onclick="nextQuizQuestion()" class="hidden bg-white text-slate-900 hover:bg-sky-100 font-bold text-xs px-4 py-2 rounded-lg transition">
+                                Siguiente <i class="fa-solid fa-arrow-right ml-1"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- SECCIÓN 4: MÓDULO DE REPORTE CIUDADANO EN VIVO                        -->
+        <!-- ===================================================================== -->
+        <section id="reporte-ciudadano" class="scroll-mt-24 space-y-6">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Participación Comunitaria</span>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Reporte Ciudadano en Tiempo Real</h2>
+                <p class="text-sm text-slate-600 mt-1">¿Observas taponamiento de alcantarillas, caída de árboles o aumento del río en tu barrio o vereda? Repórtalo aquí.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Formulario de Reporte -->
+                <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <h3 class="font-bold text-slate-900 text-lg mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-pen-to-square text-sky-600"></i> Enviar Nuevo Reporte
+                    </h3>
+                    <form id="citizen-report-form" onsubmit="submitCitizenReport(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Barrio o Vereda</label>
+                            <select id="report-location" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 bg-white">
+                                <option value="Casco Urbano - Barrio El Bosque">Casco Urbano - Barrio El Bosque</option>
+                                <option value="Casco Urbano - Brisas del Río">Casco Urbano - Brisas del Río</option>
+                                <option value="Vereda Barranquillita">Vereda Barranquillita</option>
+                                <option value="Vereda El Tigre">Vereda El Tigre</option>
+                                <option value="Vereda Guapá">Vereda Guapá</option>
+                                <option value="Vereda Malagón">Vereda Malagón</option>
+                                <option value="Vereda Juradó">Vereda Juradó</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tipo de Novedad</label>
+                            <select id="report-type" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 bg-white">
+                                <option value="Aumento rápido del nivel del río/quebrada">Aumento rápido del nivel del río/quebrada</option>
+                                <option value="Taponamiento de alcantarilla o caño">Taponamiento de alcantarilla o caño</option>
+                                <option value="Caída de árbol o empalizada en cauce">Caída de árbol o empalizada en cauce</option>
+                                <option value="Inundación en vía pública">Inundación en vía pública</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Descripción breve</label>
+                            <textarea id="report-desc" rows="3" required placeholder="Ej: El caño cerca al puente está obstruido con ramas y el agua empieza a salirse..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tu Nombre (Opcional)</label>
+                            <input type="text" id="report-author" placeholder="Ej: Carlos Andrés Pérez" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500">
+                        </div>
+
+                        <button type="submit" class="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-3 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-paper-plane"></i> Publicar Reporte en Vivo
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Feed en Vivo de Reportes Ciudadanos -->
+                <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-slate-900 text-lg flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            Bitácora Ciudadana en Vivo
+                        </h3>
+                        <span id="reports-count-badge" class="text-xs font-semibold bg-slate-100 text-slate-700 px-3 py-1 rounded-full">3 reportes recientes</span>
+                    </div>
+
+                    <div id="reports-feed" class="space-y-3 overflow-y-auto max-h-[420px] pr-1">
+                        <!-- Reportes iniciales renderizados con JS -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer Institucional -->
+    <footer class="bg-slate-900 text-slate-400 border-t border-slate-800 mt-16 py-10 px-4 sm:px-6 lg:px-8">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4 text-xs sm:text-sm">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center">
+                    <i class="fa-solid fa-water"></i>
+                </div>
+                <div>
+                    <p class="font-bold text-white">SAT Chigorodó • Ciudad Inteligente</p>
+                    <p class="text-xs text-slate-400">Prototipo Funcional de Sistema de Alerta Temprana de Inundaciones</p>
+                </div>
+            </div>
+            <p class="text-xs text-slate-500 text-center sm:text-right">
+                Municipio de Chigorodó, Urabá Antioqueño • Integración IoT, SIG y Prevención Comunitaria
+            </p>
+        </div>
+    </footer>
+
+    <!-- Modal de Líneas de Emergencia (Reemplaza cualquier uso de alert) -->
+    <div id="contacts-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-extrabold text-lg text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-phone-volume text-rose-600"></i> Líneas de Atención Chigorodó
+                </h3>
+                <button onclick="closeEmergencyContactsModal()" class="text-slate-400 hover:text-slate-700 p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="space-y-2.5 text-sm">
+                <div class="flex justify-between items-center p-3 rounded-xl bg-rose-50 border border-rose-100">
+                    <div>
+                        <p class="font-bold text-rose-900">Cuerpo de Bomberos Chigorodó</p>
+                        <p class="text-xs text-rose-700">Rescate acuático y emergencias 24/7</p>
+                    </div>
+                    <span class="font-extrabold text-rose-700 text-base">119</span>
+                </div>
+                <div class="flex justify-between items-center p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div>
+                        <p class="font-bold text-slate-900">Defensa Civil Colombiana</p>
+                        <p class="text-xs text-slate-600">Evacuación y albergues temporales</p>
+                    </div>
+                    <span class="font-extrabold text-slate-800 text-base">144</span>
+                </div>
+                <div class="flex justify-between items-center p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div>
+                        <p class="font-bold text-slate-900">Gestión del Riesgo Municipal (CMGRD)</p>
+                        <p class="text-xs text-slate-600">Alcaldía de Chigorodó</p>
+                    </div>
+                    <span class="font-extrabold text-slate-800 text-base">123</span>
+                </div>
+            </div>
+            <button onclick="closeEmergencyContactsModal()" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm transition">
+                Cerrar
+            </button>
+        </div>
+    </div>
+
+    <!-- Notificación Toast Flotante -->
+    <div id="toast-notification" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-3 text-sm">
+        <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toast-message">Acción completada</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- LÓGICA JAVASCRIPT COMPLETA DEL PROTOTIPO                              -->
+    <!-- ===================================================================== -->
+    <script>
+        // 1. DATOS DE ESTACIONES HIDROMETEOROLÓGICAS EN CHIGORODÓ Y VEREDAS
+        const stationsBase = [
+            {
+                id: 'est-1',
+                name: 'Cuenca Alta Río Chigorodó',
+                location: 'Sector Piedras Blancas / Zona Montañosa',
+                lat: 7.688,
+                lng: -76.645,
+                maxThreshold: 3.5,
+                scenarios: {
+                    normal: { level: 1.20, rain: 5.0, flow: 22.4, status: 'normal', label: 'Normal' },
+                    yellow: { level: 2.55, rain: 34.0, flow: 68.0, status: 'yellow', label: 'Preventiva' },
+                    red:    { level: 3.85, rain: 78.5, flow: 145.2, status: 'red', label: 'Alerta Roja' }
+                }
+            },
+            {
+                id: 'est-2',
+                name: 'Puente Principal Casco Urbano',
+                location: 'Río Chigorodó • Centro / Barrio El Bosque',
+                lat: 7.667,
+                lng: -76.681,
+                maxThreshold: 3.8,
+                scenarios: {
+                    normal: { level: 1.45, rain: 4.2, flow: 28.5, status: 'normal', label: 'Normal' },
+                    yellow: { level: 2.80, rain: 28.5, flow: 74.3, status: 'yellow', label: 'Preventiva' },
+                    red:    { level: 4.15, rain: 65.0, flow: 162.0, status: 'red', label: 'Desbordamiento' }
+                }
+            },
+            {
+                id: 'est-3',
+                name: 'Estación Vereda Barranquillita',
+                location: 'Zona Rural Sur • Río Chigorodó Bajo',
+                lat: 7.648,
+                lng: -76.702,
+                maxThreshold: 3.4,
+                scenarios: {
+                    normal: { level: 1.35, rain: 3.8, flow: 25.0, status: 'normal', label: 'Normal' },
+                    yellow: { level: 2.60, rain: 25.0, flow: 64.1, status: 'yellow', label: 'Preventiva' },
+                    red:    { level: 3.90, rain: 60.4, flow: 150.8, status: 'red', label: 'Desbordamiento' }
+                }
+            },
+            {
+                id: 'est-4',
+                name: 'Estación Vereda El Tigre',
+                location: 'Corregimiento El Tigre • Vía Apartadó',
+                lat: 7.705,
+                lng: -76.678,
+                maxThreshold: 3.2,
+                scenarios: {
+                    normal: { level: 1.10, rain: 4.5, flow: 18.2, status: 'normal', label: 'Normal' },
+                    yellow: { level: 2.25, rain: 22.0, flow: 49.5, status: 'yellow', label: 'Preventiva' },
+                    red:    { level: 3.35, rain: 54.0, flow: 112.0, status: 'red', label: 'Alerta Roja' }
+                }
+            },
+            {
+                id: 'est-5',
+                name: 'Quebrada El Guapá y Malagón',
+                location: 'Vereda Guapá • Sector Agrícola',
+                lat: 7.652,
+                lng: -76.662,
+                maxThreshold: 3.0,
+                scenarios: {
+                    normal: { level: 0.95, rain: 3.5, flow: 14.0, status: 'normal', label: 'Normal' },
+                    yellow: { level: 2.05, rain: 26.0, flow: 42.8, status: 'yellow', label: 'Preventiva' },
+                    red:    { level: 3.18, rain: 58.2, flow: 98.4, status: 'red', label: 'Alerta Roja' }
+                }
+            }
+        ];
+
+        // 2. ZONAS HISTÓRICAS DE INUNDACIÓN EN CHIGORODÓ
+        const riskZonesData = [
+            {
+                name: 'Ribera Casco Urbano (El Bosque y Brisas del Río)',
+                lat: 7.666,
+                lng: -76.683,
+                radius: 550,
+                desc: 'Zona de alto riesgo por desbordamiento directo del Río Chigorodó en temporada invernal.'
+            },
+            {
+                name: 'Sector Vereda Barranquillita',
+                lat: 7.647,
+                lng: -76.704,
+                radius: 750,
+                desc: 'Llanura aluvial con historial de anegamiento de viviendas y cultivos de plátano/banano.'
+            },
+            {
+                name: 'Cruce Quebrada El Guapá - Malagón',
+                lat: 7.653,
+                lng: -76.663,
+                radius: 500,
+                desc: 'Posible obstrucción por empalizadas y creciente rápida tras lluvias en la serranía.'
+            },
+            {
+                name: 'Sector Bajo Vereda El Tigre',
+                lat: 7.703,
+                lng: -76.680,
+                radius: 480,
+                desc: 'Anegamiento en vías terciarias y drenajes pluviales.'
+            }
+        ];
+
+        // 3. PUNTOS SEGUROS Y ALBERGUES TEMPORALES
+        const sheltersData = [
+            {
+                id: 'sh-1',
+                name: 'Coliseo Municipal de Chigorodó',
+                sector: 'Casco Urbano • Zona Alta Segura',
+                capacity: '350 personas',
+                lat: 7.671,
+                lng: -76.677,
+                services: 'Atención médica, agua potable y alojamiento temporal.'
+            },
+            {
+                id: 'sh-2',
+                name: 'Parque Principal y Alcaldía Municipal',
+                sector: 'Centro • Punto de Encuentro Principal',
+                capacity: '500 personas',
+                lat: 7.669,
+                lng: -76.680,
+                services: 'Puesto de Mando Unificado (PMU) y ambulancias.'
+            },
+            {
+                id: 'sh-3',
+                name: 'I.E. Gonzalo Mejía Echeverry',
+                sector: 'Sector Urbano Norte',
+                capacity: '280 personas',
+                lat: 7.675,
+                lng: -76.679,
+                services: 'Aulas habilitadas para familias evacuadas.'
+            },
+            {
+                id: 'sh-4',
+                name: 'Placa Polideportiva Vereda El Tigre',
+                sector: 'Zona Rural Norte • Punto Alto',
+                capacity: '180 personas',
+                lat: 7.708,
+                lng: -76.674,
+                services: 'Punto de encuentro rural y acopio de ayudas.'
+            }
+        ];
+
+        let currentScenario = 'normal';
+        let map;
+        let layerGroups = {
+            sensors: L.layerGroup(),
+            riskZones: L.layerGroup(),
+            shelters: L.layerGroup()
+        };
+        let layerVisibility = {
+            sensors: true,
+            riskZones: true,
+            shelters: true
+        };
+
+        // Inicialización al cargar la página
+        window.onload = function() {
+            updateClock();
+            setInterval(updateClock, 1000);
+            initMap();
+            renderDashboard();
+            renderSheltersList();
+            initQuiz();
+            renderInitialReports();
+        };
+
+        // Reloj en tiempo real
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('live-clock').textContent = now.toLocaleTimeString('es-CO');
+        }
+
+        // Menú móvil
+        function toggleMobileMenu() {
+            document.getElementById('mobile-menu').classList.toggle('hidden');
+        }
+
+        // Sonido sintetizado con Tone.js (sin archivos externos)
+        function playAlertTone(type) {
+            const soundEnabled = document.getElementById('sound-toggle').checked;
+            if (!soundEnabled || typeof Tone === 'undefined') return;
+
+            try {
+                Tone.start();
+                const synth = new Tone.Synth().toDestination();
+                if (type === 'red') {
+                    const now = Tone.now();
+                    synth.triggerAttackRelease("A5", "16n", now);
+                    synth.triggerAttackRelease("E5", "16n", now + 0.18);
+                    synth.triggerAttackRelease("A5", "8n", now + 0.36);
+                } else if (type === 'yellow') {
+                    synth.triggerAttackRelease("G4", "8n");
+                }
+            } catch (e) {
+                console.warn("Audio bloqueado por navegador hasta interacción:", e);
+            }
+        }
+
+        // =====================================================================
+        // CAMBIO DE ESCENARIO CLIMÁTICO (SIMULADOR)
+        // =====================================================================
+        function setScenario(scenario) {
+            currentScenario = scenario;
+
+            // Actualizar estilos de los botones del simulador
+            const btnNormal = document.getElementById('btn-scenario-normal');
+            const btnYellow = document.getElementById('btn-scenario-yellow');
+            const btnRed = document.getElementById('btn-scenario-red');
+
+            [btnNormal, btnYellow, btnRed].forEach(btn => {
+                btn.className = "w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-600 bg-slate-700/40 text-left transition hover:bg-slate-700/70";
+            });
+
+            if (scenario === 'normal') {
+                btnNormal.className = "w-full flex items-center justify-between p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-500/15 text-left transition";
+            } else if (scenario === 'yellow') {
+                btnYellow.className = "w-full flex items-center justify-between p-3.5 rounded-xl border-2 border-amber-400 bg-amber-500/15 text-left transition";
+                playAlertTone('yellow');
+            } else if (scenario === 'red') {
+                btnRed.className = "w-full flex items-center justify-between p-3.5 rounded-xl border-2 border-red-500 bg-red-500/20 text-left transition";
+                playAlertTone('red');
+            }
+
+            // Actualizar Banner Superior
+            const banner = document.getElementById('emergency-banner');
+            const bannerTitle = document.getElementById('banner-title');
+            const bannerDesc = document.getElementById('banner-desc');
+
+            if (scenario === 'normal') {
+                banner.classList.add('hidden');
+            } else if (scenario === 'yellow') {
+                banner.classList.remove('hidden', 'bg-red-600');
+                banner.classList.add('bg-amber-500');
+                bannerTitle.textContent = "ALERTA AMARILLA (PREVENTIVA) • LLUVIAS EN CUENCA ALTA";
+                bannerDesc.textContent = "Incremento moderado del Río Chigorodó. Manténgase informado y prepare su kit familiar.";
+            } else if (scenario === 'red') {
+                banner.classList.remove('hidden', 'bg-amber-500');
+                banner.classList.add('bg-red-600');
+                bannerTitle.textContent = "¡ALERTA ROJA EN CHIGORODÓ! CRECIENTE SÚBITA DETECTADA";
+                bannerDesc.textContent = "Desbordamiento inminente en Río Chigorodó y Vereda Barranquillita. Evacúe hacia puntos altos.";
+            }
+
+            renderDashboard();
+            updateMapMarkers();
+            showToast(`Escenario cambiado a: ${scenario === 'normal' ? 'Estado Normal' : scenario === 'yellow' ? 'Alerta Amarilla' : 'Alerta Roja'}`);
+        }
+
+        function dismissBanner() {
+            document.getElementById('emergency-banner').classList.add('hidden');
+        }
+
+        // =====================================================================
+        // RENDERIZADO DEL PANEL DE MONITORIZACIÓN (DASHBOARD)
+        // =====================================================================
+        function renderDashboard() {
+            const statusCard = document.getElementById('municipal-status-card');
+            const statusIcon = document.getElementById('municipal-status-icon');
+            const statusTitle = document.getElementById('municipal-status-title');
+            const statusSub = document.getElementById('municipal-status-sub');
+
+            if (currentScenario === 'normal') {
+                statusCard.className = "flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 shadow-sm transition-colors";
+                statusIcon.className = "w-11 h-11 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-xl shadow-sm";
+                statusIcon.innerHTML = '<i class="fa-solid fa-shield-check"></i>';
+                statusTitle.className = "text-lg font-extrabold text-emerald-800";
+                statusTitle.textContent = "NIVEL VERDE • NORMALIDAD";
+                statusSub.className = "text-xs text-emerald-700";
+                statusSub.textContent = "Sin riesgo de desbordamiento en las próximas horas.";
+
+                document.getElementById('kpi-max-level').textContent = "1.45 m";
+                document.getElementById('kpi-level-trend').className = "text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full";
+                document.getElementById('kpi-level-trend').textContent = "Estable";
+                document.getElementById('kpi-rain').textContent = "4.2 mm/h";
+                document.getElementById('kpi-rain-label').textContent = "Baja";
+                document.getElementById('kpi-flow').textContent = "28.5 m³/s";
+                document.getElementById('kpi-zones').textContent = "0 / 5";
+            } else if (currentScenario === 'yellow') {
+                statusCard.className = "flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-amber-50 border border-amber-300 shadow-sm transition-colors";
+                statusIcon.className = "w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center text-xl shadow-sm";
+                statusIcon.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+                statusTitle.className = "text-lg font-extrabold text-amber-800";
+                statusTitle.textContent = "ALERTA AMARILLA • VIGILANCIA";
+                statusSub.className = "text-xs text-amber-700";
+                statusSub.textContent = "Lluvias persistentes en cuenca alta. Monitoreo cada 5 min.";
+
+                document.getElementById('kpi-max-level').textContent = "2.80 m";
+                document.getElementById('kpi-level-trend').className = "text-xs font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full";
+                document.getElementById('kpi-level-trend').textContent = "+1.35 m ↑";
+                document.getElementById('kpi-rain').textContent = "34.0 mm/h";
+                document.getElementById('kpi-rain-label').textContent = "Moderada";
+                document.getElementById('kpi-flow').textContent = "74.3 m³/s";
+                document.getElementById('kpi-zones').textContent = "3 / 5";
+            } else {
+                statusCard.className = "flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-red-50 border border-red-300 shadow-sm transition-colors";
+                statusIcon.className = "w-11 h-11 rounded-xl bg-red-600 text-white flex items-center justify-center text-xl shadow-sm animate-pulse";
+                statusIcon.innerHTML = '<i class="fa-solid fa-house-flood-water"></i>';
+                statusTitle.className = "text-lg font-extrabold text-red-800";
+                statusTitle.textContent = "ALERTA ROJA • EVACUACIÓN";
+                statusSub.className = "text-xs text-red-700";
+                statusSub.textContent = "Cota crítica superada. Activar protocolos de emergencia.";
+
+                document.getElementById('kpi-max-level').textContent = "4.15 m";
+                document.getElementById('kpi-level-trend').className = "text-xs font-semibold text-red-700 bg-red-100 px-2 py-0.5 rounded-full";
+                document.getElementById('kpi-level-trend').textContent = "CRÍTICO ↑↑";
+                document.getElementById('kpi-rain').textContent = "78.5 mm/h";
+                document.getElementById('kpi-rain-label').textContent = "Torrencial";
+                document.getElementById('kpi-flow').textContent = "162.0 m³/s";
+                document.getElementById('kpi-zones').textContent = "5 / 5";
+            }
+
+            // Renderizar tarjetas de estaciones
+            const grid = document.getElementById('stations-grid');
+            grid.innerHTML = '';
+
+            stationsBase.forEach(st => {
+                const data = st.scenarios[currentScenario];
+                const percentage = Math.min(100, Math.round((data.level / (st.maxThreshold * 1.15)) * 100));
+
+                let badgeClass = "bg-emerald-100 text-emerald-800";
+                let barColor = "bg-emerald-500";
+                let cardBorder = "border-slate-200";
+
+                if (data.status === 'yellow') {
+                    badgeClass = "bg-amber-100 text-amber-800";
+                    barColor = "bg-amber-500";
+                    cardBorder = "border-amber-300";
+                } else if (data.status === 'red') {
+                    badgeClass = "bg-red-100 text-red-800 animate-pulse";
+                    barColor = "bg-red-600";
+                    cardBorder = "border-red-400";
+                }
+
+                const card = `
+                    <div class="bg-white rounded-2xl p-5 border ${cardBorder} shadow-sm hover:shadow-md transition flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-2">
+                                <div>
+                                    <h3 class="font-bold text-slate-900 text-base">${st.name}</h3>
+                                    <p class="text-xs text-slate-500"><i class="fa-solid fa-location-dot text-sky-500 mr-1"></i>${st.location}</p>
+                                </div>
+                                <span class="text-xs font-bold px-2.5 py-1 rounded-full shrink-0 ${badgeClass}">
+                                    ${data.label}
+                                </span>
+                            </div>
+
+                            <!-- Barra visual de nivel del río -->
+                            <div class="my-4">
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-500 font-medium">Nivel actual del cauce:</span>
+                                    <span class="font-extrabold text-slate-900">${data.level.toFixed(2)} m <span class="text-slate-400 font-normal">/ ${st.maxThreshold} m</span></span>
+                                </div>
+                                <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200">
+                                    <div class="${barColor} h-full rounded-full transition-all duration-500" style="width: ${percentage}%"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs">
+                            <div class="bg-slate-50 p-2.5 rounded-xl">
+                                <span class="text-slate-400 block">Precipitación</span>
+                                <span class="font-bold text-slate-800 text-sm">${data.rain} mm/h</span>
+                            </div>
+                            <div class="bg-slate-50 p-2.5 rounded-xl">
+                                <span class="text-slate-400 block">Caudal</span>
+                                <span class="font-bold text-slate-800 text-sm">${data.flow} m³/s</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                grid.innerHTML += card;
+            });
+        }
+
+        // =====================================================================
+        // MAPA INTERACTIVO CON LEAFLET (CHIGORODÓ, ANTIOQUIA)
+        // =====================================================================
+       function initMap() {
+    // Coordenadas centrales de Chigorodó, Antioquia
+    map = L.map('map').setView([7.668, -76.680], 13);
+
+    // Clave API de MapTiler
+    const mapTilerKey = 'V9JLHXvwjSDv8H1Jgp4i';
+
+    // Mapa base de MapTiler
+    L.tileLayer(`https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}.png?key=${mapTilerKey}`, {
+        tileSize: 512,
+        zoomOffset: -1,
+        minZoom: 1,
+        attribution: '&copy; <a href="https://www.maptiler.com/copyright/">MapTiler</a> | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+        crossOrigin: true
+    }).addTo(map);
+
+    // Mantener las capas existentes
+    layerGroups.riskZones.addTo(map);
+    layerGroups.sensors.addTo(map);
+    layerGroups.shelters.addTo(map);
+
+    updateMapMarkers();
+
+    setTimeout(() => {
+        map.invalidateSize();
+    }, 200);
+}
+
+        function updateMapMarkers() {
+            layerGroups.sensors.clearLayers();
+            layerGroups.riskZones.clearLayers();
+            layerGroups.shelters.clearLayers();
+
+            // 1. Dibujar Zonas de Riesgo (Círculos dinámicos según nivel de alerta)
+            const zoneColor = currentScenario === 'red' ? '#dc2626' : currentScenario === 'yellow' ? '#f59e0b' : '#fb7185';
+            const zoneOpacity = currentScenario === 'red' ? 0.38 : currentScenario === 'yellow' ? 0.25 : 0.15;
+
+            riskZonesData.forEach(zone => {
+                const circle = L.circle([zone.lat, zone.lng], {
+                    color: zoneColor,
+                    fillColor: zoneColor,
+                    fillOpacity: zoneOpacity,
+                    weight: 2,
+                    radius: zone.radius
+                });
+
+                circle.bindPopup(`
+                    <div class="text-xs space-y-1">
+                        <span class="inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">Zona Susceptible a Inundación</span>
+                        <h4 class="font-bold text-sm text-slate-900 pt-1">${zone.name}</h4>
+                        <p class="text-slate-600">${zone.desc}</p>
+                    </div>
+                `);
+                layerGroups.riskZones.addLayer(circle);
+            });
+
+            // 2. Dibujar Sensores Hidrometeorológicos
+            stationsBase.forEach(st => {
+                const data = st.scenarios[currentScenario];
+                const pinColor = data.status === 'red' ? '#dc2626' : data.status === 'yellow' ? '#d97706' : '#0284c7';
+
+                const iconHtml = `
+                    <div style="background-color: ${pinColor};" class="w-8 h-8 rounded-full border-2 border-white shadow-lg flex items-center justify-center text-white text-xs">
+                        <i class="fa-solid fa-water"></i>
+                    </div>
+                `;
+
+                const customIcon = L.divIcon({
+                    html: iconHtml,
+                    className: '',
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16]
+                });
+
+                const marker = L.marker([st.lat, st.lng], { icon: customIcon });
+                marker.bindPopup(`
+                    <div class="text-xs space-y-1.5 min-w-[200px]">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-sky-700 uppercase">Estación IoT</span>
+                            <span class="font-bold px-2 py-0.5 rounded bg-slate-100">${data.label}</span>
+                        </div>
+                        <h4 class="font-bold text-sm text-slate-900">${st.name}</h4>
+                        <p class="text-slate-500">${st.location}</p>
+                        <div class="grid grid-cols-2 gap-1 pt-1 border-t border-slate-100">
+                            <div>Nivel: <strong>${data.level} m</strong></div>
+                            <div>Lluvia: <strong>${data.rain} mm/h</strong></div>
+                        </div>
+                    </div>
+                `);
+                layerGroups.sensors.addLayer(marker);
+            });
+
+            // 3. Dibujar Puntos Seguros / Albergues
+            sheltersData.forEach(sh => {
+                const iconHtml = `
+                    <div class="w-8 h-8 rounded-xl bg-emerald-600 border-2 border-white shadow-lg flex items-center justify-center text-white text-xs">
+                        <i class="fa-solid fa-person-shelter"></i>
+                    </div>
+                `;
+
+                const customIcon = L.divIcon({
+                    html: iconHtml,
+                    className: '',
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16]
+                });
+
+                const marker = L.marker([sh.lat, sh.lng], { icon: customIcon });
+                marker.bindPopup(`
+                    <div class="text-xs space-y-1 min-w-[210px]">
+                        <span class="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Punto Seguro / Albergue</span>
+                        <h4 class="font-bold text-sm text-slate-900 pt-1">${sh.name}</h4>
+                        <p class="text-slate-500">${sh.sector}</p>
+                        <p class="text-slate-700 pt-1"><strong>Capacidad:</strong> ${sh.capacity}</p>
+                        <p class="text-slate-600">${sh.services}</p>
+                    </div>
+                `);
+                layerGroups.shelters.addLayer(marker);
+            });
+        }
+
+        function toggleLayer(layerName) {
+            layerVisibility[layerName] = !layerVisibility[layerName];
+            const btn = document.getElementById(`filter-${layerName}`);
+
+            if (layerVisibility[layerName]) {
+                map.addLayer(layerGroups[layerName]);
+                btn.classList.remove('opacity-40');
+            } else {
+                map.removeLayer(layerGroups[layerName]);
+                btn.classList.add('opacity-40');
+            }
+        }
+
+        function resetMapView() {
+            map.setView([7.668, -76.680], 13);
+        }
+
+        function focusShelterOnMap(lat, lng) {
+            map.setView([lat, lng], 16);
+            document.getElementById('mapa-riesgo').scrollIntoView({ behavior: 'smooth' });
+            showToast("Ubicando punto seguro en el mapa...");
+        }
+
+        function renderSheltersList() {
+            const list = document.getElementById('shelters-list');
+            list.innerHTML = sheltersData.map(sh => `
+                <div onclick="focusShelterOnMap(${sh.lat}, ${sh.lng})" class="p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 cursor-pointer transition group">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <h4 class="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-emerald-800">${sh.name}</h4>
+                            <p class="text-xs text-slate-500">${sh.sector}</p>
+                        </div>
+                        <span class="text-[11px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-lg shrink-0">
+                            ${sh.capacity}
+                        </span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // =====================================================================
+        // GUÍA EDUCATIVA Y CHECKLIST INTERACTIVO
+        // =====================================================================
+        function switchGuideTab(tab) {
+            ['antes', 'durante', 'despues'].forEach(t => {
+                document.getElementById(`content-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`tab-${t}`);
+                btn.className = "py-3.5 px-4 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-2 transition";
+            });
+
+            document.getElementById(`content-${tab}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tab}`);
+            activeBtn.className = "py-3.5 px-4 text-xs sm:text-sm font-bold text-sky-700 bg-white border-b-2 border-sky-600 flex items-center justify-center gap-2 transition";
+        }
+
+        function updateKitProgress() {
+            const items = document.querySelectorAll('.kit-item');
+            const checked = document.querySelectorAll('.kit-item:checked').length;
+            const pct = Math.round((checked / items.length) * 100);
+
+            document.getElementById('kit-progress-bar').style.width = `${pct}%`;
+            document.getElementById('kit-progress-text').textContent = `${pct}% Completado`;
+
+            if (pct === 100) {
+                showToast("¡Excelente! Tu mochila de emergencia familiar está lista.");
+            }
+        }
+
+        // =====================================================================
+        // TRIVIA INTERACTIVA: SIMULADOR DE DECISIONES
+        // =====================================================================
+        const quizQuestions = [
+            {
+                q: "1. Llueve fuertemente en la cuenca alta y el sistema SAT emite Alerta Roja en el Barrio El Bosque. ¿Qué haces primero?",
+                options: [
+                    "Subir al techo de la casa a grabar videos para redes sociales.",
+                    "Desconectar los tacos de la luz, tomar la mochila de emergencia y evacuar hacia el Coliseo Municipal.",
+                    "Intentar cruzar el puente peatonal inundado para rescatar pertenencias."
+                ],
+                correct: 1,
+                explanation: "¡Correcto! Cortar la energía eléctrica evita cortocircuitos y evacuar hacia un punto alto designado salva tu vida."
+            },
+            {
+                q: "2. Vas en moto por la vía hacia la Vereda Barranquillita y encuentras una corriente de agua cubriendo la carretera. ¿Qué debes hacer?",
+                options: [
+                    "Acelerar a fondo para pasar rápido antes de que suba más el agua.",
+                    "Detenerte, no intentar cruzar la corriente y buscar una ruta alta o esperar a que baje el nivel.",
+                    "Bajarte de la moto y cruzar caminando con el agua a la cintura."
+                ],
+                correct: 1,
+                explanation: "¡Muy bien! El agua en movimiento tiene enorme fuerza y puede ocultar huecos o arrastrar vehículos fácilmente."
+            },
+            {
+                q: "3. Observas que una quebrada en Chigorodó disminuye su caudal repentinamente y baja muy turbia con ramas mientras sigue lloviendo arriba. ¿Qué significa?",
+                options: [
+                    "Que ya dejó de llover en la montaña y pasó el peligro.",
+                    "Posible represamiento aguas arriba que puede generar una avenida torrencial súbita.",
+                    "Es un fenómeno normal sin importancia."
+                ],
+                correct: 1,
+                explanation: "¡Exacto! La disminución súbita del caudal con agua lodosa es señal clásica de represamiento; hay que alejarse de inmediato de la orilla."
+            },
+            {
+                q: "4. La emergencia ha pasado y quieres regresar a tu vivienda cerca del Río Chigorodó. ¿Cuándo puedes hacerlo?",
+                options: [
+                    "Apenas deje de llover, sin importar lo que digan las autoridades.",
+                    "Cuando Gestión del Riesgo Municipal (CMGRD) y Bomberos confirmen que es seguro regresar.",
+                    "Inmediatamente para encender todos los electrodomésticos húmedos."
+                ],
+                correct: 1,
+                explanation: "¡Correcto! Siempre se debe esperar la inspección oficial para descartar fallas estructurales o riesgo eléctrico."
+            }
+        ];
+
+        let currentQuizIdx = 0;
+        let quizScore = 0;
+        let questionAnswered = false;
+
+        function initQuiz() {
+            currentQuizIdx = 0;
+            quizScore = 0;
+            document.getElementById('quiz-score').textContent = '0';
+            document.getElementById('quiz-result').classList.add('hidden');
+            document.getElementById('quiz-container').classList.remove('hidden');
+            renderQuizQuestion();
+        }
+
+        function renderQuizQuestion() {
+            questionAnswered = false;
+            const qObj = quizQuestions[currentQuizIdx];
+            document.getElementById('quiz-progress-badge').textContent = `Pregunta ${currentQuizIdx + 1} de ${quizQuestions.length}`;
+            document.getElementById('quiz-question').textContent = qObj.q;
+            document.getElementById('quiz-feedback').classList.add('hidden');
+            document.getElementById('quiz-next-btn').classList.add('hidden');
+
+            const optionsDiv = document.getElementById('quiz-options');
+            optionsDiv.innerHTML = '';
+
+            qObj.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left p-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs sm:text-sm transition flex items-start gap-2.5";
+                btn.innerHTML = `<span class="font-bold text-sky-300">${String.fromCharCode(65 + idx)}.</span> <span>${opt}</span>`;
+                btn.onclick = () => selectQuizOption(idx, btn);
+                optionsDiv.appendChild(btn);
+            });
+        }
+
+        function selectQuizOption(selectedIdx, btnElement) {
+            if (questionAnswered) return;
+            questionAnswered = true;
+
+            const qObj = quizQuestions[currentQuizIdx];
+            const feedbackDiv = document.getElementById('quiz-feedback');
+            const allBtns = document.getElementById('quiz-options').querySelectorAll('button');
+
+            allBtns.forEach((b, i) => {
+                b.disabled = true;
+                if (i === qObj.correct) {
+                    b.className = "w-full text-left p-3 rounded-xl bg-emerald-500/30 border border-emerald-400 text-xs sm:text-sm flex items-start gap-2.5";
+                } else if (i === selectedIdx && selectedIdx !== qObj.correct) {
+                    b.className = "w-full text-left p-3 rounded-xl bg-rose-500/30 border border-rose-400 text-xs sm:text-sm flex items-start gap-2.5";
+                }
+            });
+
+            if (selectedIdx === qObj.correct) {
+                quizScore += 25;
+                document.getElementById('quiz-score').textContent = quizScore;
+                feedbackDiv.className = "p-3.5 rounded-xl text-xs leading-relaxed bg-emerald-500/20 border border-emerald-400/40 text-emerald-100";
+                feedbackDiv.innerHTML = `<i class="fa-solid fa-circle-check mr-1 text-emerald-300"></i> ${qObj.explanation}`;
+            } else {
+                feedbackDiv.className = "p-3.5 rounded-xl text-xs leading-relaxed bg-rose-500/20 border border-rose-400/40 text-rose-100";
+                feedbackDiv.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1 text-rose-300"></i> <strong>Incorrecto.</strong> ${qObj.explanation}`;
+            }
+
+            feedbackDiv.classList.remove('hidden');
+            const nextBtn = document.getElementById('quiz-next-btn');
+            nextBtn.textContent = currentQuizIdx < quizQuestions.length - 1 ? "Siguiente pregunta →" : "Ver resultado final";
+            nextBtn.classList.remove('hidden');
+        }
+
+        function nextQuizQuestion() {
+            if (currentQuizIdx < quizQuestions.length - 1) {
+                currentQuizIdx++;
+                renderQuizQuestion();
+            } else {
+                document.getElementById('quiz-container').classList.add('hidden');
+                document.getElementById('quiz-next-btn').classList.add('hidden');
+                const resultDiv = document.getElementById('quiz-result');
+                resultDiv.classList.remove('hidden');
+                document.getElementById('quiz-score-text').textContent = `Puntaje obtenido: ${quizScore} / 100 puntos`;
+            }
+        }
+
+        function restartQuiz() {
+            initQuiz();
+        }
+
+        // =====================================================================
+        // MÓDULO DE REPORTE CIUDADANO EN VIVO
+        // =====================================================================
+        let citizenReports = [
+            {
+                location: 'Vereda Barranquillita',
+                type: 'Aumento rápido del nivel del río/quebrada',
+                desc: 'El agua ya está tocando el borde del terraplén cerca a la escuela rural. Se recomienda precaución.',
+                author: 'Junta de Acción Comunal',
+                time: 'Hace 12 min',
+                verified: true
+            },
+            {
+                location: 'Casco Urbano - Barrio El Bosque',
+                type: 'Taponamiento de alcantarilla o caño',
+                desc: 'Rejilla pluvial obstruida con hojas y plásticos en la calle 96. Se solicita limpieza preventiva.',
+                author: 'María Fernanda G.',
+                time: 'Hace 38 min',
+                verified: true
+            },
+            {
+                location: 'Vereda Guapá',
+                type: 'Caída de árbol o empalizada en cauce',
+                desc: 'Ramas grandes acumuladas bajo el puente vehicular de la quebrada.',
+                author: 'Jorge Luis M.',
+                time: 'Hace 1 hora',
+                verified: false
+            }
+        ];
+
+        function renderInitialReports() {
+            const feed = document.getElementById('reports-feed');
+            document.getElementById('reports-count-badge').textContent = `${citizenReports.length} reportes recientes`;
+
+            feed.innerHTML = citizenReports.map(rep => `
+                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-sky-700 bg-sky-100 px-2.5 py-0.5 rounded-full">
+                            <i class="fa-solid fa-location-dot mr-1"></i>${rep.location}
+                        </span>
+                        <span class="text-[11px] text-slate-400">${rep.time}</span>
+                    </div>
+                    <h4 class="font-bold text-sm text-slate-900">${rep.type}</h4>
+                    <p class="text-xs text-slate-600 leading-relaxed">${rep.desc}</p>
+                    <div class="flex items-center justify-between pt-1 text-[11px] text-slate-500">
+                        <span>Reportado por: <strong>${rep.author || 'Ciudadano Anónimo'}</strong></span>
+                        ${rep.verified 
+                            ? '<span class="text-emerald-600 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i>Verificado por SAT</span>' 
+                            : '<span class="text-amber-600 font-semibold"><i class="fa-regular fa-clock mr-1"></i>En revisión</span>'}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function submitCitizenReport(event) {
+            event.preventDefault();
+            const location = document.getElementById('report-location').value;
+            const type = document.getElementById('report-type').value;
+            const desc = document.getElementById('report-desc').value;
+            const author = document.getElementById('report-author').value.trim() || 'Ciudadano Chigorodó';
+
+            citizenReports.unshift({
+                location,
+                type,
+                desc,
+                author,
+                time: 'Justo ahora',
+                verified: false
+            });
+
+            renderInitialReports();
+            document.getElementById('citizen-report-form').reset();
+            showToast("¡Reporte publicado en la bitácora ciudadana!");
+        }
+
+        // =====================================================================
+        // UTILIDADES UI (MODAL Y NOTIFICACIÓN TOAST)
+        // =====================================================================
+        function openEmergencyContactsModal() {
+            document.getElementById('contacts-modal').classList.remove('hidden');
+        }
+
+        function closeEmergencyContactsModal() {
+            document.getElementById('contacts-modal').classList.add('hidden');
+        }
+
+        let toastTimeout;
+        function showToast(msg) {
+            const toast = document.getElementById('toast-notification');
+            document.getElementById('toast-message').textContent = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3200);
+        }
+    </script>
+</body>
+</html>
