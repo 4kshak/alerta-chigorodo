@@ -141,6 +141,28 @@
             }
         }
 
+        /* Entrada animada del banner de alerta */
+@keyframes emergencyBannerIn {
+    from {
+        opacity: 0;
+        transform: translateY(-18px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.banner-enter {
+    animation: emergencyBannerIn 0.45s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .banner-enter {
+        animation: none;
+    }
+}
+
     </style>
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-sky-200 selection:text-sky-900">
