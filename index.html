@@ -131,6 +131,7 @@
                                         
                 <!-- Logo e Identidad -->
                 <a href="#dashboard"
+                   onclick="event.preventDefault(); showView('dashboard'); history.replaceState(null, '', '#dashboard'); window.scrollTo({ top: 0, behavior: 'smooth' });"
                    class="flex items-center gap-3 cursor-pointer group"
                    aria-label="Volver al inicio de SAT Chigorodó">
                     <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-600 to-blue-800 flex items-center justify-center text-white shadow-md group-hover:shadow-lg group-hover:scale-105 transition-all">
