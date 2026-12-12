@@ -1097,6 +1097,54 @@
         // =====================================================================
         // RENDERIZADO DEL PANEL DE MONITORIZACIÓN (DASHBOARD)
         // =====================================================================
+        
+        // Animación progresiva de los indicadores KPI
+        function animateKpiValue(elementId, targetText, duration = 650) {
+            const element = document.getElementById(elementId);
+            if (!element) return;
+
+            if (element._kpiAnimationFrame) {
+                cancelAnimationFrame(element._kpiAnimationFrame);
+            }
+
+            const currentMatch = element.textContent.match(/^(-?\d+(?:\.\d+)?)(.*)$/);
+            const targetMatch = targetText.match(/^(-?\d+(?:\.\d+)?)(.*)$/);
+
+            if (!targetMatch) {
+                element.textContent = targetText;
+                return;
+            }
+
+            const startValue = currentMatch ? parseFloat(currentMatch[1]) : 0;
+            const endValue = parseFloat(targetMatch[1]);
+            const suffix = targetMatch[2];
+            const decimals = (targetMatch[1].split('.')[1] || '').length;
+
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                element.textContent = targetText;
+                return;
+            }
+
+            const startTime = performance.now();
+
+            function updateValue(now) {
+                const progress = Math.min((now - startTime) / duration, 1);
+                const easedProgress = 1 - Math.pow(1 - progress, 3);
+                const currentValue = startValue + (endValue - startValue) * easedProgress;
+
+                element.textContent = currentValue.toFixed(decimals) + suffix;
+
+                if (progress < 1) {
+                    element._kpiAnimationFrame = requestAnimationFrame(updateValue);
+                } else {
+                    element.textContent = targetText;
+                    element._kpiAnimationFrame = null;
+                }
+            }
+
+            element._kpiAnimationFrame = requestAnimationFrame(updateValue);
+        }
+
         function renderDashboard() {
             const statusCard = document.getElementById('municipal-status-card');
             const statusIcon = document.getElementById('municipal-status-icon');
@@ -1112,13 +1160,13 @@
                 statusSub.className = "text-xs text-emerald-700";
                 statusSub.textContent = "Sin riesgo de desbordamiento en las próximas horas.";
 
-                document.getElementById('kpi-max-level').textContent = "1.45 m";
+                animateKpiValue('kpi-max-level', '1.45 m');
                 document.getElementById('kpi-level-trend').className = "text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full";
                 document.getElementById('kpi-level-trend').textContent = "Estable";
-                document.getElementById('kpi-rain').textContent = "4.2 mm/h";
+                animateKpiValue('kpi-rain', '4.2 mm/h');
                 document.getElementById('kpi-rain-label').textContent = "Baja";
-                document.getElementById('kpi-flow').textContent = "28.5 m³/s";
-                document.getElementById('kpi-zones').textContent = "0 / 5";
+                animateKpiValue('kpi-flow', '28.5 m³/s');
+                animateKpiValue('kpi-zones', '0 / 5');
             } else if (currentScenario === 'yellow') {
                 statusCard.className = "flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-amber-50 border border-amber-300 shadow-sm transition-colors";
                 statusIcon.className = "w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center text-xl shadow-sm";
@@ -1128,13 +1176,13 @@
                 statusSub.className = "text-xs text-amber-700";
                 statusSub.textContent = "Lluvias persistentes en cuenca alta. Monitoreo cada 5 min.";
 
-                document.getElementById('kpi-max-level').textContent = "2.80 m";
+                animateKpiValue('kpi-max-level', '2.80 m');
                 document.getElementById('kpi-level-trend').className = "text-xs font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full";
                 document.getElementById('kpi-level-trend').textContent = "+1.35 m ↑";
-                document.getElementById('kpi-rain').textContent = "34.0 mm/h";
+                animateKpiValue('kpi-rain', '34.0 mm/h');
                 document.getElementById('kpi-rain-label').textContent = "Moderada";
-                document.getElementById('kpi-flow').textContent = "74.3 m³/s";
-                document.getElementById('kpi-zones').textContent = "3 / 5";
+                animateKpiValue('kpi-flow', '74.3 m³/s');
+                animateKpiValue('kpi-zones', '3 / 5');
             } else {
                 statusCard.className = "flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-red-50 border border-red-300 shadow-sm transition-colors";
                 statusIcon.className = "w-11 h-11 rounded-xl bg-red-600 text-white flex items-center justify-center text-xl shadow-sm animate-pulse";
@@ -1144,13 +1192,13 @@
                 statusSub.className = "text-xs text-red-700";
                 statusSub.textContent = "Cota crítica superada. Activar protocolos de emergencia.";
 
-                document.getElementById('kpi-max-level').textContent = "4.15 m";
+                animateKpiValue('kpi-max-level', '4.15 m');
                 document.getElementById('kpi-level-trend').className = "text-xs font-semibold text-red-700 bg-red-100 px-2 py-0.5 rounded-full";
                 document.getElementById('kpi-level-trend').textContent = "CRÍTICO ↑↑";
-                document.getElementById('kpi-rain').textContent = "78.5 mm/h";
+                animateKpiValue('kpi-rain', '78.5 mm/h');
                 document.getElementById('kpi-rain-label').textContent = "Torrencial";
-                document.getElementById('kpi-flow').textContent = "162.0 m³/s";
-                document.getElementById('kpi-zones').textContent = "5 / 5";
+                animateKpiValue('kpi-flow', '162.0 m³/s');
+                animateKpiValue('kpi-zones', '5 / 5');
             }
 
             // Renderizar tarjetas de estaciones
