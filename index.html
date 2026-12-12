@@ -333,7 +333,7 @@
         <!-- ===================================================================== -->
         <!-- SECCIÓN 2: MAPA INTERACTIVO DE RIESGO Y PUNTOS SEGUROS                -->
         <!-- ===================================================================== -->
-        <section id="mapa-riesgo" class="scroll-mt-24 space-y-6">
+        <section id="mapa-riesgo" class="hidden scroll-mt-24 space-y-6">
             <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
                 <div>
                     <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Geolocalización y Evacuación</span>
@@ -399,7 +399,7 @@
         <!-- ===================================================================== -->
         <!-- SECCIÓN 3: GUÍA EDUCATIVA Y SIMULADOR INTERACTIVO (TRIVIA)            -->
         <!-- ===================================================================== -->
-        <section id="educacion" class="scroll-mt-24 space-y-6">
+        <section id="educacion" class="hidden scroll-mt-24 space-y-6">
             <div>
                 <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Cultura de Prevención Ciudadana</span>
                 <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">¿Qué hacer en caso de emergencia?</h2>
@@ -576,7 +576,7 @@
         <!-- ===================================================================== -->
         <!-- SECCIÓN 4: MÓDULO DE REPORTE CIUDADANO EN VIVO                        -->
         <!-- ===================================================================== -->
-        <section id="reporte-ciudadano" class="scroll-mt-24 space-y-6">
+        <section id="reporte-ciudadano" class="hidden scroll-mt-24 space-y-6">
             <div>
                 <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Participación Comunitaria</span>
                 <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Reporte Ciudadano en Tiempo Real</h2>
@@ -879,6 +879,8 @@
             renderSheltersList();
             initQuiz();
             renderInitialReports();
+            handleViewNavigation();
+
         };
 
         // Reloj en tiempo real
@@ -891,6 +893,41 @@
         function toggleMobileMenu() {
             document.getElementById('mobile-menu').classList.toggle('hidden');
         }
+
+        // NAVEGACIÓN ENTRE VISTAS
+        function showView(viewId) {
+            const validViews = [
+            'dashboard',
+            'mapa-riesgo',
+            'educacion',
+            'reporte-ciudadano'
+            ];
+            
+            if (!validViews.includes(viewId)) {
+                viewId = 'dashboard';
+             }
+            
+            document.querySelectorAll('main > section[id]').forEach(section => {
+                section.classList.toggle('hidden', section.id !== viewId);
+            });
+
+            // Ajustar el mapa cuando su vista se hace visible
+            if (viewId === 'mapa-riesgo' && map) {
+                setTimeout(() => {
+                    map.invalidateSize();
+                }, 150);
+            }
+
+             window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Detectar cambios de sección desde los enlaces del menú
+        function handleViewNavigation() {
+            const viewId = window.location.hash.replace('#', '') || 'dashboard';
+            showView(viewId);
+        }
+
+        window.addEventListener('hashchange', handleViewNavigation);
 
         // Sonido sintetizado con Tone.js (sin archivos externos)
         function playAlertTone(type) {
