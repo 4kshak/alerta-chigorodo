@@ -1449,77 +1449,157 @@
         // =====================================================================
         // MÓDULO DE REPORTE CIUDADANO EN VIVO
         // =====================================================================
-        let citizenReports = [
-            {
-                location: 'Vereda Barranquillita',
-                type: 'Aumento rápido del nivel del río/quebrada',
-                desc: 'El agua ya está tocando el borde del terraplén cerca a la escuela rural. Se recomienda precaución.',
-                author: 'Junta de Acción Comunal',
-                time: 'Hace 12 min',
-                verified: true
-            },
-            {
-                location: 'Casco Urbano - Barrio El Bosque',
-                type: 'Taponamiento de alcantarilla o caño',
-                desc: 'Rejilla pluvial obstruida con hojas y plásticos en la calle 96. Se solicita limpieza preventiva.',
-                author: 'María Fernanda G.',
-                time: 'Hace 38 min',
-                verified: true
-            },
-            {
-                location: 'Vereda Guapá',
-                type: 'Caída de árbol o empalizada en cauce',
-                desc: 'Ramas grandes acumuladas bajo el puente vehicular de la quebrada.',
-                author: 'Jorge Luis M.',
-                time: 'Hace 1 hora',
-                verified: false
-            }
-        ];
+        
+// =====================================================================
+// MÓDULO DE REPORTE CIUDADANO CON ALMACENAMIENTO LOCAL
+// =====================================================================
 
-        function renderInitialReports() {
-            const feed = document.getElementById('reports-feed');
-            document.getElementById('reports-count-badge').textContent = `${citizenReports.length} reportes recientes`;
+const REPORTS_STORAGE_KEY = 'alertaChigorodo.citizenReports.v1';
 
-            feed.innerHTML = citizenReports.map(rep => `
-                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-xs font-bold text-sky-700 bg-sky-100 px-2.5 py-0.5 rounded-full">
-                            <i class="fa-solid fa-location-dot mr-1"></i>${rep.location}
-                        </span>
-                        <span class="text-[11px] text-slate-400">${rep.time}</span>
-                    </div>
-                    <h4 class="font-bold text-sm text-slate-900">${rep.type}</h4>
-                    <p class="text-xs text-slate-600 leading-relaxed">${rep.desc}</p>
-                    <div class="flex items-center justify-between pt-1 text-[11px] text-slate-500">
-                        <span>Reportado por: <strong>${rep.author || 'Ciudadano Anónimo'}</strong></span>
-                        ${rep.verified 
-                            ? '<span class="text-emerald-600 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i>Verificado por SAT</span>' 
-                            : '<span class="text-amber-600 font-semibold"><i class="fa-regular fa-clock mr-1"></i>En revisión</span>'}
-                    </div>
-                </div>
-            `).join('');
+// Reportes demostrativos iniciales
+const demoCitizenReports = [
+    {
+        location: 'Vereda Barranquillita',
+        type: 'Aumento rápido del nivel del río/quebrada',
+        desc: 'El agua ya está tocando el borde del terraplén cerca a la escuela rural. Se recomienda precaución.',
+        author: 'Junta de Acción Comunal',
+        time: 'Hace 12 min',
+        verified: true
+    },
+    {
+        location: 'Casco Urbano - Barrio El Bosque',
+        type: 'Taponamiento de alcantarilla o caño',
+        desc: 'Rejilla pluvial obstruida con hojas y plásticos en la calle 96. Se solicita limpieza preventiva.',
+        author: 'María Fernanda G.',
+        time: 'Hace 38 min',
+        verified: true
+    },
+    {
+        location: 'Vereda Guapá',
+        type: 'Caída de árbol o empalizada en cauce',
+        desc: 'Ramas grandes acumuladas bajo el puente vehicular de la quebrada.',
+        author: 'Jorge Luis M.',
+        time: 'Hace 1 hora',
+        verified: false
+    }
+];
+
+// Proteger el contenido introducido por los usuarios
+function escapeReportText(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    })[char]);
+}
+
+// Recuperar reportes guardados
+function loadCitizenReports() {
+    try {
+        const savedReports = localStorage.getItem(REPORTS_STORAGE_KEY);
+
+        if (savedReports === null) {
+            return [...demoCitizenReports];
         }
 
-        function submitCitizenReport(event) {
-            event.preventDefault();
-            const location = document.getElementById('report-location').value;
-            const type = document.getElementById('report-type').value;
-            const desc = document.getElementById('report-desc').value;
-            const author = document.getElementById('report-author').value.trim() || 'Ciudadano Chigorodó';
+        const parsedReports = JSON.parse(savedReports);
 
-            citizenReports.unshift({
-                location,
-                type,
-                desc,
-                author,
-                time: 'Justo ahora',
-                verified: false
-            });
-
-            renderInitialReports();
-            document.getElementById('citizen-report-form').reset();
-            showToast("¡Reporte publicado en la bitácora ciudadana!");
+        if (!Array.isArray(parsedReports)) {
+            return [...demoCitizenReports];
         }
+
+        return parsedReports.filter(rep =>
+            rep &&
+            typeof rep.location === 'string' &&
+            typeof rep.type === 'string' &&
+            typeof rep.desc === 'string' &&
+            typeof rep.author === 'string' &&
+            typeof rep.time === 'string'
+        );
+
+    } catch (error) {
+        console.warn('No se pudieron recuperar los reportes:', error);
+        return [...demoCitizenReports];
+    }
+}
+
+let citizenReports = loadCitizenReports();
+
+// Renderizar la bitácora
+function renderInitialReports() {
+    const feed = document.getElementById('reports-feed');
+
+    document.getElementById('reports-count-badge').textContent =
+        `${citizenReports.length} reportes recientes`;
+
+    feed.innerHTML = citizenReports.map(rep => `
+        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-sky-700 bg-sky-100 px-2.5 py-0.5 rounded-full">
+                    <i class="fa-solid fa-location-dot mr-1"></i>${escapeReportText(rep.location)}
+                </span>
+                <span class="text-[11px] text-slate-400">${escapeReportText(rep.time)}</span>
+            </div>
+
+            <h4 class="font-bold text-sm text-slate-900">${escapeReportText(rep.type)}</h4>
+
+            <p class="text-xs text-slate-600 leading-relaxed">${escapeReportText(rep.desc)}</p>
+
+            <div class="flex items-center justify-between pt-1 text-[11px] text-slate-500">
+                <span>Reportado por: <strong>${escapeReportText(rep.author || 'Ciudadano Anónimo')}</strong></span>
+
+                ${rep.verified
+                    ? '<span class="text-emerald-600 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i>Verificado por SAT</span>'
+                    : '<span class="text-amber-600 font-semibold"><i class="fa-regular fa-clock mr-1"></i>En revisión</span>'}
+            </div>
+        </div>
+    `).join('');
+}
+
+// Registrar un nuevo reporte
+function submitCitizenReport(event) {
+    event.preventDefault();
+
+    const location = document.getElementById('report-location').value;
+    const type = document.getElementById('report-type').value;
+    const desc = document.getElementById('report-desc').value.trim();
+    const author = document.getElementById('report-author').value.trim() || 'Ciudadano Chigorodó';
+
+    citizenReports.unshift({
+        location,
+        type,
+        desc,
+        author,
+        time: new Date().toLocaleString('es-CO'),
+        verified: false
+    });
+
+    let savedSuccessfully = true;
+
+    // Guardar los reportes en el navegador
+    try {
+        localStorage.setItem(
+            REPORTS_STORAGE_KEY,
+            JSON.stringify(citizenReports)
+        );
+    } catch (error) {
+        savedSuccessfully = false;
+        console.warn('No se pudieron guardar los reportes:', error);
+    }
+
+    renderInitialReports();
+
+    document.getElementById('citizen-report-form').reset();
+
+    if (savedSuccessfully) {
+        showToast("¡Reporte publicado y guardado correctamente!");
+    } else {
+        showToast("Reporte publicado, pero no se pudo guardar permanentemente.");
+    }
+}
+
 
         // =====================================================================
         // UTILIDADES UI (MODAL Y NOTIFICACIÓN TOAST)
