@@ -96,6 +96,50 @@
                 animation: none;
             }
         }
+        
+        /* Aparición escalonada de tarjetas de estaciones */
+        @keyframes stationCardIn {
+            from {
+                opacity: 0;
+                transform: translateY(18px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .station-card {
+            animation: stationCardIn 0.55s ease-out both;
+        }
+
+        .station-card:nth-child(1) { animation-delay: 0.05s; }
+        .station-card:nth-child(2) { animation-delay: 0.12s; }
+        .station-card:nth-child(3) { animation-delay: 0.19s; }
+        .station-card:nth-child(4) { animation-delay: 0.26s; }
+        .station-card:nth-child(5) { animation-delay: 0.33s; }
+
+        /* Animación de las barras de nivel */
+        @keyframes stationBarGrow {
+            from {
+                transform: scaleX(0);
+            }
+            to {
+                transform: scaleX(1);
+            }
+        }
+
+        .station-level-bar {
+            transform-origin: left;
+            animation: stationBarGrow 0.8s ease-out both;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .station-card,
+            .station-level-bar {
+                animation: none;
+            }
+        }
 
     </style>
 </head>
@@ -1132,7 +1176,7 @@
                 }
 
                 const card = `
-                    <div class="bg-white rounded-2xl p-5 border ${cardBorder} shadow-sm hover:shadow-md transition flex flex-col justify-between">
+                    <div class="station-card bg-white rounded-2xl p-5 border ${cardBorder} shadow-sm hover:shadow-md transition flex flex-col justify-between">
                         <div>
                             <div class="flex items-start justify-between gap-2 mb-2">
                                 <div>
@@ -1151,7 +1195,7 @@
                                     <span class="font-extrabold text-slate-900">${data.level.toFixed(2)} m <span class="text-slate-400 font-normal">/ ${st.maxThreshold} m</span></span>
                                 </div>
                                 <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200">
-                                    <div class="${barColor} h-full rounded-full transition-all duration-500" style="width: ${percentage}%"></div>
+                                    <div class="${barColor} h-full rounded-full station-level-bar" style="width: ${percentage}%"></div>
                                 </div>
                             </div>
                         </div>
